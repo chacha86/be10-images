@@ -1,0 +1,131 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>우리 앱으로 보는 카프카</title>
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#22211e;--sub:#6c6860;--line:#cfcabf;--blue:#2458b8;--blue2:#e6edfa;--red:#b3372a;--red2:#fbe9e6;--green:#1f7348;--green2:#e3f3ea;--head:#efece4}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b1d;--card:#252528;--ink:#eceae5;--sub:#a5a199;--line:#55545a;--blue:#8fb2f5;--blue2:#2a3550;--red:#f0968a;--red2:#48292a;--green:#86d3a6;--green2:#223d30;--head:#333338}}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;display:flex;flex-direction:column}
+nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 20px;border-bottom:1px solid var(--line)}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}button:hover{border-color:var(--blue)}button:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+nav button{padding:4px 10px;font-size:15px}button[aria-pressed=true]{background:var(--blue2);border-color:var(--blue);color:var(--blue);font-weight:700}
+button.go{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:700;min-width:96px}button:disabled{opacity:.4;cursor:default}
+#back{margin-left:auto;color:var(--blue);font-weight:700;text-decoration:none;font-size:15px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;max-width:1360px;width:100%;margin:auto;padding:10px 20px 14px}
+h1{font-size:clamp(22px,2.4vw,32px);line-height:1.3;margin:4px 0 6px}
+#say{font-size:clamp(20px,2vw,27px);line-height:1.45;min-height:2.9em;margin:6px 0;border-left:5px solid var(--blue);padding-left:16px}
+#wrap{flex:1;min-height:240px;background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:pointer}svg{width:100%;height:100%;display:block}
+.bar{display:flex;gap:8px;align-items:center;margin-top:4px}#cnt{color:var(--sub);font-variant-numeric:tabular-nums;margin-left:6px}.key{color:var(--sub);font-size:14px;margin-left:auto}
+svg text{fill:var(--ink);font-family:inherit}
+.b{fill:var(--card);stroke:var(--ink);stroke-width:2}.t-b .b{fill:var(--blue2);stroke:var(--blue)}.t-r .b{fill:var(--red2);stroke:var(--red)}.t-g .b{fill:var(--green2);stroke:var(--green)}.t-d .b{stroke:var(--sub)}.t-h .b{fill:var(--head);stroke:var(--ink)}
+.t-b text{fill:var(--blue)}.t-r text{fill:var(--red)}.t-g text{fill:var(--green)}.t-d text{fill:var(--sub)}
+.l{stroke:var(--ink);stroke-width:3;fill:none}.t-b .l{stroke:var(--blue)}.t-r .l{stroke:var(--red)}.t-g .l{stroke:var(--green)}.t-d .l{stroke:var(--sub)}
+.p{fill:var(--ink)}.t-b .p{fill:var(--blue)}.t-r .p{fill:var(--red)}.t-g .p{fill:var(--green)}.t-d .p{fill:var(--sub)}
+.dash{stroke-dasharray:9 7}
+@keyframes in{from{opacity:0}}@keyframes draw{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+.new{animation:in .45s}.new .l:not(.dash){stroke-dasharray:var(--len);animation:draw .5s}
+@media(prefers-reduced-motion:reduce){.new,.new .l:not(.dash){animation:none;stroke-dasharray:none}}
+@media(max-width:700px){.key{display:none}#back{margin-left:0}}
+</style></head><body>
+<nav id="tabs" aria-label="장면 고르기"></nav>
+<main><h1 id="h"></h1><div id="wrap"><svg id="v" viewBox="0 0 1200 560" role="img" aria-labelledby="h say"></svg></div><p id="say" aria-live="polite"></p>
+<div class="bar"><button id="prev">이전</button><button class="go" id="next">다음</button><button id="first">처음부터</button><button id="all">끝까지</button><span id="cnt"></span><span class="key">→ 다음 · ← 이전</span></div></main>
+<script>
+const B=(x,y,w,h,t,o={})=>({k:'B',x,y,w,h,t,...o}),A=(x1,y1,x2,y2,o={})=>({k:'A',x1,y1,x2,y2,...o}),T=(x,y,t,o={})=>({k:'T',x,y,t,...o}),D=(x,y,w,h,t,o={})=>({k:'D',x,y,w,h,t,...o}),L=(x1,y1,x2,y2,o={})=>({k:'L',x1,y1,x2,y2,...o});
+const TB=(x,y,cw,rh,rows,o={})=>rows.flatMap((r,i)=>{let cx=x;return r.c.map((t,j)=>{const b=B(cx,y+i*rh,cw[j],rh,t,{size:22,r:0,...o,s:r.s||o.s,e:r.e||o.e,tone:(r.tones&&r.tones[j])||r.tone||(r.head?'h':'n'),head:r.head});cx+=cw[j];return b})});
+const BOARDS={
+1:{n:"지금 우리 앱",h:"지금 우리 앱: 한 번 말하면 네 곳이 듣는다",c:[
+"회원이 가입하면 소식을 한 번 냅니다. 우리가 계속 써 온 그 이벤트입니다.",
+"듣는 곳은 넷입니다. 글, 장터, 지갑, 정산. 회원 쪽은 누가 듣는지 모릅니다.",
+"이게 되는 이유는 모두 앱 하나 안에 있어서입니다. 스프링 이벤트는 앱 안에서만 돕니다."],d:[
+ B(10,10,1180,540,"",{s:3,tone:'b',dash:1}),T(200,60,"우리 앱 하나",{s:3,tone:'b',size:28,w:700}),
+ B(50,215,230,130,"회원\n1번이 가입했다",{size:25}),A(283,280,357,280),B(360,215,330,130,"MemberJoinedEvent\n1번이 가입했어요",{size:25,tone:'b'}),
+ A(693,265,857,85,{s:2}),A(693,275,857,215,{s:2}),A(693,287,857,345,{s:2}),A(693,297,857,475,{s:2}),
+ B(860,30,300,110,"글\n회원 복사해 두기",{s:2,size:24}),B(860,160,300,110,"장터\n장바구니 만들기",{s:2,size:24}),B(860,290,300,110,"지갑\n지갑 만들기",{s:2,size:24}),B(860,420,300,110,"정산\n빈 정산서 만들기",{s:2,size:24,tone:'g'})]},
+2:{n:"정산을 떼면",h:"정산을 떼어 내면: 소식이 안 간다",c:[
+"정산만 따로 떼서 앱을 둘로 나눠 보겠습니다. 이게 MSA로 가는 첫걸음입니다.",
+"회원이 가입했습니다. 그런데 소식이 앱 밖으로 못 나갑니다.",
+"42강에서 정산서는 6장이었습니다. 이제 몇 장일까요?",
+"0장입니다. 정산이 회원을 모르니, 44강에서 만든 후보 8줄도 0줄이 됩니다."],d:[
+ B(10,10,700,350,"",{tone:'b',dash:1}),T(110,55,"앱 1",{tone:'b',size:28,w:700}),B(850,10,340,350,"",{tone:'g',dash:1}),T(930,55,"앱 2",{tone:'g',size:28,w:700}),
+ B(40,130,210,130,"회원\n1번이 가입했다",{size:24}),A(253,195,317,195,{s:2}),B(320,130,360,130,"MemberJoinedEvent\n1번이 가입했어요",{s:2,size:25,tone:'b'}),
+ T(360,325,"글 · 장터 · 지갑은 그대로 여기",{size:23,tone:'d'}),
+ A(683,195,877,195,{s:2,tone:'r',x:1}),B(880,130,280,130,"정산\n못 들음",{s:2,size:25,tone:'r'}),B(880,130,280,130,"정산",{e:1,size:28}),
+ B(150,410,420,130,"정산서 (42강)\n6장  →  ?",{s:3,e:3,size:30}),B(150,410,420,130,"정산서 (42강)\n6장  →  0장",{s:4,size:30,tone:'r'}),B(630,410,420,130,"정산 후보 (44강)\n8줄  →  0줄",{s:4,size:30,tone:'r'})]},
+3:{n:"전화로 하면",h:"전화로 하면: 43강처럼 물어보면 안 되나",c:[
+"앱이 달라도 전화는 됩니다. 43강에서 정산이 장터에 전화해서 품목을 물어봤습니다.",
+"그럼 가입할 때마다 회원이 네 곳에 전화하면 될까요?",
+"정산이 꺼져 있으면 전화를 못 받습니다. 가입까지 실패하거나, 정산서 없는 회원이 생깁니다.",
+"답이 있어야 다음 일을 하면 전화입니다. 알리기만 하면 되면 소식입니다."],d:[
+ B(120,10,330,90,"정산",{size:26,tone:'g'}),A(453,55,747,55,{label:"품목이 뭐였어요?"}),B(750,10,330,90,"장터",{size:26}),
+ B(480,135,240,80,"회원",{s:2,size:26,tone:'b'}),A(500,218,160,287,{s:2}),A(560,218,455,287,{s:2}),A(640,218,745,287,{s:2}),A(700,218,1040,287,{s:2,e:2}),A(700,218,1040,287,{s:3,tone:'r',x:1}),
+ B(30,290,255,90,"글",{s:2,size:26}),B(325,290,255,90,"장터",{s:2,size:26}),B(620,290,255,90,"지갑",{s:2,size:26}),B(915,290,255,90,"정산",{s:2,e:2,size:26}),B(915,290,255,90,"정산\n꺼져 있음",{s:3,size:25,tone:'r',dash:1}),
+ B(30,425,550,120,"물어보기 = 전화\n품목이 뭐였어요? (43강)",{s:4,size:27}),B(620,425,550,120,"알리기 = 소식\n가입했어요, 결제 끝났어요",{s:4,size:27,tone:'b'})]},
+4:{n:"카프카를 끼우면",h:"카프카를 끼우면: 크게 바뀌는 곳은 두 곳",c:[
+"두 앱 사이에 소식을 모아 두는 곳을 하나 둡니다. 이것이 카프카입니다.",
+"회원은 여기에 소식을 한 번 남깁니다. 남기는 칸을 토픽이라고 합니다. 이름은 이벤트 이름 그대로 씁니다.",
+"정산은 이 토픽에서 소식을 가져갑니다. 회원과 정산은 서로 어디 있는지 몰라도 됩니다.",
+"코드로 보면, 먼저 보내는 곳이 바뀝니다. EventPublisher의 한 줄입니다.",
+"그리고 듣는 곳이 바뀝니다. 정산서를 만드는 코드는 그대로 씁니다."],d:[
+ B(30,60,250,130,"앱 1 · 회원\n1번이 가입했다",{size:25}),B(420,10,360,230,"",{tone:'b'}),T(600,55,"카프카",{tone:'b',size:30,w:700}),B(920,60,250,130,"앱 2 · 정산",{size:25,tone:'g',e:2}),B(920,60,250,130,"앱 2 · 정산\n빈 정산서 만들기",{size:25,tone:'g',s:3}),
+ A(283,125,447,125,{s:2}),B(450,80,300,120,"MemberJoinedEvent\n토픽",{s:2,size:25}),A(753,125,917,125,{s:3}),
+ T(30,322,"보내기",{s:4,size:24,w:700,an:'start'}),B(130,280,460,70,"publishEvent(event)",{s:4,size:23,tone:'d'}),A(593,315,637,315,{s:4}),B(640,280,530,70,"kafkaTemplate.send(이름, event)",{s:4,size:23,tone:'b'}),
+ T(30,432,"듣기",{s:5,size:24,w:700,an:'start'}),B(130,390,460,70,"@TransactionalEventListener",{s:5,size:23,tone:'d'}),A(593,425,637,425,{s:5}),B(640,390,530,70,"@KafkaListener(topics, groupId)",{s:5,size:23,tone:'b'}),
+ T(30,532,"할 일",{s:5,size:24,w:700,an:'start'}),B(130,490,1040,60,"payoutFacade.syncMember(event.getMember())   그대로",{s:5,size:23,tone:'g'})]},
+5:{n:"꺼졌다 켜지면",h:"정산이 꺼졌다 켜지면: 책갈피부터 읽는다",c:[
+"회원 세 명이 가입했습니다. 소식 세 개가 토픽에 차례로 쌓입니다.",
+"정산은 1번까지 읽고 꺼졌습니다. 카프카는 정산이 어디까지 읽었는지 적어 둡니다. 책갈피입니다.",
+"다시 켜면 2번부터 이어서 읽습니다. 스프링 이벤트였다면 2번과 3번은 영영 못 들었습니다.",
+"45강을 떠올려 보세요. 우리는 후보마다 담았다고 표시했습니다. 카프카는 받는 쪽마다 책갈피를 하나 둡니다."],d:[
+ T(30,45,"MemberJoinedEvent 토픽",{size:25,w:700,tone:'b',an:'start'}),
+ B(30,65,250,110,"1번 회원\n가입했어요",{size:25,tone:'b'}),B(290,65,250,110,"2번 회원\n가입했어요",{size:25,tone:'b'}),B(550,65,250,110,"3번 회원\n가입했어요",{size:25,tone:'b'}),
+ A(285,268,285,180,{s:2,tone:'r'}),T(285,305,"정산의 책갈피: 1번까지 읽음",{s:2,size:25,w:700,tone:'r'}),
+ B(920,65,250,110,"정산",{e:1,size:26,tone:'g'}),B(920,65,250,110,"정산\n꺼짐",{s:2,e:2,size:25,tone:'d',dash:1}),B(920,65,250,110,"정산\n다시 켜짐",{s:3,size:25,tone:'g'}),A(803,120,917,120,{s:3}),T(1045,220,"2번, 3번을 받음",{s:3,size:25,w:700,tone:'g'}),
+ B(30,365,550,170,"45강 · 우리가 한 표시\n후보 한 줄마다 payoutItem\n무엇을 처리했나",{s:4,size:27,tone:'g'}),B(620,365,550,170,"카프카 · 책갈피\n받는 쪽마다 하나\n어디까지 읽었나",{s:4,size:27,tone:'b'})]},
+6:{n:"두 대로 늘리면",h:"정산을 두 대로 늘리면: 같은 그룹은 한 대만",c:[
+"주문이 많아져서 정산 앱을 두 대로 늘렸습니다. 주문이 하나 끝났습니다.",
+"둘 다 받으면 둘 다 후보를 만듭니다. 8줄이 16줄이 되고, 줄 돈이 70,000원에서 140,000원이 됩니다.",
+"그래서 두 대에 같은 그룹 이름을 붙입니다. 같은 그룹에서는 한 대만 받습니다. 다시 8줄, 70,000원입니다.",
+"알림 앱을 새로 만들면 그룹을 다르게 합니다. 하는 일이 다르니 따로 받아야 합니다."],d:[
+ B(500,10,680,295,"",{s:3,tone:'g',dash:1}),T(840,52,"그룹: 정산",{s:3,tone:'g',size:27,w:700}),
+ B(20,125,330,120,"주문 완료 소식 1개\n70,000원 결제 끝",{size:25,tone:'b'}),
+ B(530,75,280,95,"정산 1",{size:26,e:2}),B(530,190,280,95,"정산 2",{size:26,e:2}),
+ A(353,170,527,125,{s:2}),A(353,200,527,237,{s:2,e:2}),
+ B(530,75,280,95,"정산 1\n받음",{s:3,size:25,tone:'g'}),B(530,190,280,95,"정산 2\n안 받음",{s:3,size:25,tone:'d',dash:1}),
+ A(813,122,877,122,{s:2}),A(813,237,877,237,{s:2,e:2}),B(880,75,270,95,"후보 8줄",{s:2,size:26}),B(880,190,270,95,"후보 8줄",{s:2,e:2,size:26,tone:'r'}),
+ B(250,430,700,110,"후보 16줄 · 140,000원\n돈을 두 번 줄 뻔했다",{s:2,e:2,size:30,tone:'r'}),B(20,440,420,105,"후보 8줄 · 70,000원",{s:3,size:29,tone:'g'}),
+ B(500,335,680,210,"",{s:4,tone:'b',dash:1}),T(840,377,"그룹: 알림",{s:4,tone:'b',size:27,w:700}),A(300,248,527,455,{s:4}),B(530,410,280,95,"알림\n받음",{s:4,size:25,tone:'b'}),A(813,457,877,457,{s:4}),B(880,410,270,95,"메시지 보내기",{s:4,size:25})]},
+7:{n:"두 번 오면",h:"같은 소식이 두 번 오면: 카프카가 안 해 주는 것",c:[
+"그룹을 묶어도 같은 소식이 다시 올 수 있습니다. 후보는 저장했는데 책갈피를 옮기기 전에 꺼지면, 켜졌을 때 또 받습니다.",
+"회원 가입 소식은 두 번 와도 괜찮습니다. 이미 있는 회원인지 우리 코드가 확인합니다.",
+"주문 완료 소식은 다릅니다. 확인하는 코드가 없습니다. 후보가 16줄이 됩니다.",
+"그럼 이미 만든 후보인지 무엇을 보고 알까요? 44강에서 본 필드입니다. 어떤 돈인지, 어느 주문 품목인지."],d:[
+ B(20,15,260,95,"소식 받음",{size:25,tone:'b'}),A(283,62,317,62),B(320,15,260,95,"후보 저장",{size:25,tone:'g'}),A(583,62,617,62),B(620,15,260,95,"꺼짐\n책갈피 못 옮김",{size:24,tone:'r'}),A(883,62,917,62),B(920,15,260,95,"켜지면\n또 받음",{size:24,tone:'r'}),
+ B(20,160,560,220,"회원 가입 소식이 두 번\nisNew = !existsById(회원 번호)\n정산서 6장 → 그대로 6장",{s:2,size:28,tone:'g'}),
+ B(620,160,560,220,"주문 완료 소식이 두 번\n확인하는 코드 없음\n후보 8줄 → 16줄, 140,000원",{s:3,size:28,tone:'r'}),
+ B(20,425,1160,120,"이미 있는 후보인지 보려면\neventType  +  relTypeCode  +  relId",{s:4,size:30,tone:'b'})]},
+8:{n:"지금 넣을까",h:"그럼 지금 우리 앱에 넣을까",c:[
+"지금은 넣지 않습니다. 앱이 하나라 스프링 이벤트로 됩니다. 넣으면 서버가 하나 더 생기고, 두 번 오는 소식도 막아야 합니다.",
+"앱을 나누는 날 필요합니다. 오늘은 작은 연습 앱에서, 같은 MemberJoinedEvent를 카프카로 보내고 받아 보겠습니다."],d:[
+ B(20,20,560,230,"앱이 하나\n스프링 이벤트로 충분\n우리 앱은 지금 여기",{size:30,tone:'g'}),B(620,20,560,230,"앱이 여러 개\n앱 밖으로 소식을 보내야 함\n카프카가 필요한 때",{size:30,tone:'b'}),
+ B(20,310,270,150,"1강\n보내고 받기",{s:2,size:27}),A(293,385,317,385,{s:2}),B(320,310,270,150,"2강\n카프카 띄우기",{s:2,size:27}),A(593,385,617,385,{s:2}),B(620,310,270,150,"3강\n꺼져 있어도 남음",{s:2,size:27}),A(893,385,917,385,{s:2}),B(920,310,260,150,"4강\n같은 그룹",{s:2,size:27}),
+ T(755,510,"5번 장면",{s:2,size:23,tone:'d'}),T(1050,510,"6번 장면",{s:2,size:23,tone:'d'})]}
+};
+const START=BOARDS[location.hash.slice(1)]?+location.hash.slice(1):1;
+const $=q=>document.querySelector(q),esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');let n=START,i=1;
+function lines(t,x,y,size,w,an='middle'){const a=t.split('\n'),lh=size*1.35;return a.map((s,k)=>`<text x="${x}" y="${y+(k-(a.length-1)/2)*lh+size*.35}" font-size="${size}" text-anchor="${an}" font-weight="${w||(a.length>1&&k===0)?700:400}">${esc(s)}</text>`).join('')}
+function draw(o){const c=`class="i t-${o.tone||'n'}${o.s===i&&i>1?' new':''}"`,ds=o.dash?' dash':'';
+ if(o.k==='B'){const sz=o.size||26;return `<g ${c} data-b="${o.x},${o.y},${o.w},${o.h}"><rect class="b${ds}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.r??12}"/>${o.top?lines(o.t,o.x+o.w/2,o.y+32,sz,1):lines(o.t,o.x+o.w/2,o.y+o.h/2,sz,o.head)}</g>`}
+ if(o.k==='D'){const r=16,x2=o.x+o.w,y2=o.y+o.h;return `<g ${c} data-b="${o.x},${o.y},${o.w},${o.h}"><path class="b" d="M${o.x},${o.y+r}a${o.w/2},${r} 0 0 1 ${o.w},0V${y2-r}a${o.w/2},${r} 0 0 1 ${-o.w},0Z"/><path class="b" style="fill:none" d="M${o.x},${o.y+r}a${o.w/2},${r} 0 0 0 ${o.w},0"/>${lines(o.t,o.x+o.w/2,o.y+o.h/2+10,26)}</g>`}
+ if(o.k==='T')return `<g ${c}>${lines(o.t,o.x,o.y-(o.size||26)*.35,o.size||26,o.w,o.an)}</g>`;
+ const dx=o.x2-o.x1,dy=o.y2-o.y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+ if(o.k==='L')return `<g ${c}><line class="l${ds}" style="stroke:var(--sub)" x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}"/></g>`;
+ const bx=o.x2-ux*16,by=o.y2-uy*16,mx=(o.x1+o.x2)/2,my=(o.y1+o.y2)/2;
+ return `<g ${c}><line class="l${ds}" style="--len:${len}" x1="${o.x1}" y1="${o.y1}" x2="${bx}" y2="${by}"/><polygon class="p" points="${o.x2},${o.y2} ${bx-uy*9},${by+ux*9} ${bx+uy*9},${by-ux*9}"/>${o.x?`<path class="l" style="stroke-width:6;--len:99" d="M${mx-17},${my-17}l34,34m0,-34l-34,34"/>`:''}${o.label?lines(o.label,mx,my-24,26):''}</g>`}
+function show(){const b=BOARDS[n],N=b.c.length;$('#h').textContent=`${n}. ${b.h}`;$('#v').innerHTML=b.d.filter(o=>(o.s||1)<=i&&(o.e||99)>=i).map(draw).join('');$('#say').textContent=b.c[i-1];$('#cnt').textContent=`${i} / ${N}`;
+ $('#prev').disabled=i===1&&!BOARDS[n-1];$('#first').disabled=i===1;$('#all').disabled=i===N;$('#next').disabled=i===N&&!BOARDS[n+1];$('#next').textContent=i===N&&BOARDS[n+1]?'다음 장면':'다음'}
+function lec(k){n=k;i=1;document.title=`${n}. ${BOARDS[n].n}`;document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===n));show()}
+const go=d=>{if(d===1&&i===BOARDS[n].c.length){if(BOARDS[n+1])lec(n+1);return}if(d===-1&&i===1){if(BOARDS[n-1]){lec(n-1);i=BOARDS[n].c.length;show()}return}const j=Math.max(1,Math.min(BOARDS[n].c.length,i+d));if(j!==i){i=j;show()}};
+$('#tabs').innerHTML=Object.keys(BOARDS).map(k=>`<button data-n="${k}">${k}. ${BOARDS[k].n}</button>`).join('');
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){lec(+b.dataset.n);b.blur()}};
+$('#next').onclick=$('#wrap').onclick=()=>go(1);$('#prev').onclick=()=>go(-1);$('#first').onclick=()=>go(-99);$('#all').onclick=()=>go(99);
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='ArrowRight'||e.key==='PageDown'||(e.key===' '&&e.target.tagName!=='BUTTON')){e.preventDefault();go(1)}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(-1)}});
+lec(START);addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(BOARDS[k])lec(+k)});
+</script></body></html>
